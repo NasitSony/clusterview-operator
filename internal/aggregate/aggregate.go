@@ -56,7 +56,6 @@ func ClusterState(nodes *corev1.NodeList, pods *corev1.PodList) viewv1alpha1.Clu
 
 	// Deterministic order — map iteration is random in Go, and without this
 	// the status churns on every reconcile and change detection never fires.
-	//sort.Slice(st.Nodes, func(i, j int) bool { return st.Nodes[i].Name < st.Nodes[j].Name })
 	slices.SortFunc(st.Nodes, func(a, b viewv1alpha1.NodeSummary) int {
 		return cmp.Compare(a.Name, b.Name)
 	})
