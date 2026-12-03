@@ -2,8 +2,10 @@ package web
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +15,9 @@ import (
 
 	"github.com/NasitSony/clusterview-operator/internal/aggregate"
 )
+
+//go:embed static
+var staticFS embed.FS
 
 // Server serves the cluster view API. It implements manager.Runnable so the
 // controller-runtime manager owns its lifecycle and shutdown.
@@ -25,6 +30,12 @@ func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/state", s.handleState)
 	mux.HandleFunc("/api/nodes/", s.handleNodePods)
+
+	sub, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		return err
+	}
+	mux.Handle("/", http.FileServer(http.FS(sub)))
 
 	srv := &http.Server{Addr: s.Addr, Handler: mux}
 

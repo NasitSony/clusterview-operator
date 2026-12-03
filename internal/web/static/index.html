@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClusterView</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         margin: 0; padding: 24px; max-width: 1000px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #888; margin-bottom: 20px; font-size: 13px; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+  .card { border: 1px solid #8884; border-radius: 8px; padding: 12px 16px; min-width: 96px; }
+  .card .n { font-size: 24px; font-weight: 600; }
+  .card .l { font-size: 12px; color: #888; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #8883; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #888; }
+  tr.node { cursor: pointer; }
+  tr.node:hover { background: #8881; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; }
+  .ok { background: #2e7d3222; color: #2e7d32; }
+  .bad { background: #c6282822; color: #c62828; }
+  .inner { padding: 0 0 12px 24px; }
+</style>
+</head>
+<body>
+<h1>ClusterView</h1>
+<div class="sub" id="meta">loading…</div>
+<div class="cards" id="cards"></div>
+
+<table>
+  <thead><tr>
+    <th>Node</th><th>Status</th><th>Pods</th>
+    <th>CPU (alloc / cap)</th><th>Memory (alloc / cap)</th>
+  </tr></thead>
+  <tbody id="nodes"></tbody>
+</table>
+
+<script>
+let expanded = null;
+
+async function load() {
+  const s = await (await fetch('/api/state')).json();
+  document.getElementById('meta').textContent =
+    `${s.nodeCount} nodes · ${s.podCount} pods · updated ${new Date().toLocaleTimeString()}`;
+
+  const phases = Object.entries(s.podPhaseCounts || {});
+  document.getElementById('cards').innerHTML =
+    [[s.readyNodes, 'ready nodes'], [s.notReadyNodes, 'not ready']]
+      .concat(phases.map(([k, v]) => [v, k.toLowerCase()]))
+      .map(([n, l]) => `<div class="card"><div class="n">${n}</div><div class="l">${l}</div></div>`)
+      .join('');
+
+  const tb = document.getElementById('nodes');
+  tb.innerHTML = '';
+  for (const n of s.nodes || []) {
+    const tr = document.createElement('tr');
+    tr.className = 'node';
+    tr.innerHTML = `
+      <td>${n.name}</td>
+      <td><span class="pill ${n.ready ? 'ok' : 'bad'}">${n.ready ? 'Ready' : 'NotReady'}</span></td>
+      <td>${n.podCount}</td>
+      <td>${n.cpuAllocatable} / ${n.cpuCapacity}</td>
+      <td>${n.memoryAllocatable} / ${n.memoryCapacity}</td>`;
+    tr.onclick = () => { expanded = expanded === n.name ? null : n.name; load(); };
+    tb.appendChild(tr);
+
+    if (expanded === n.name) {
+      const row = document.createElement('tr');
+      row.innerHTML = `<td colspan="5" class="inner" id="pods-${n.name}">loading…</td>`;
+      tb.appendChild(row);
+      showPods(n.name);
+    }
+  }
+}
+
+async function showPods(name) {
+  const pods = await (await fetch(`/api/nodes/${name}/pods`)).json();
+  const cell = document.getElementById(`pods-${name}`);
+  if (!cell) return;
+  cell.innerHTML = `<table><thead><tr>
+      <th>Pod</th><th>Namespace</th><th>Phase</th><th>Restarts</th></tr></thead><tbody>` +
+    pods.map(p => `<tr><td>${p.name}</td><td>${p.namespace}</td>
+      <td>${p.phase}</td><td>${p.restartCount}</td></tr>`).join('') +
+    `</tbody></table>`;
+}
+
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
